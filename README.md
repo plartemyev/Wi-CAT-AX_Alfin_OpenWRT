@@ -14,7 +14,7 @@ Wi-CAT-AX "Alfin" (Wi-Fi 6 AX1800 router, Russian "WIREless CAT" brand).
 | Ethernet | 1× WAN + 3× LAN GbE (MT7621 GSW / MT7530, DSA: `wan`=port0/ethphy0, `lan3`=port1, `lan2`=port2, port3 unused, `lan1`=port4) |
 | UART   | ttyS0 @ **57600** 8n1 |
 | Buttons| RESET = GPIO18, SMART = GPIO16 (active-low) |
-| LEDs   | POWER = hardwired; MESH (`green:status`) = GPIO13 active-low; W amber (`amber:wan`) = GPIO14 active-low; W green (`green:wan`) = GPIO15 active-low; WIFI = `mt76-phy0` (active-high); L1–L3 = MT7530 hardware LEDs |
+| LEDs   | POWER = hardwired; MESH (`green:status`) = GPIO13 active-low (blinks during boot/upgrade only, off when running); W amber (`amber:wan`) = GPIO14 active-low; W green (`green:wan`) = GPIO15 active-low; WIFI = `mt76-phy0` (active-high); L1–L3 = MT7530 hardware LEDs |
 | Stock  | Wive-NG-HQ 9.10.10 → OTA-upgraded to **10.8.18.RU.24112026** |
 
 Flash layout (fixed-partitions, vendor names preserved):
@@ -59,8 +59,8 @@ MACs: all four unique per-unit factory MACs live in `Factory` —
   https://wive-ng.ru/history.html (rate-adapt, TPC/DBDC, bndstrg/iappd
   roaming, VoW airtime, client quirks). Open-source equivalents:
   usteer/dawn (steering), hostapd (11k/v/r, WPA3, beacon protection),
-  mac80211 AQL (airtime). Known open-driver gap: ~10 dB TX power
-  (github.com/openwrt/mt76#871) — verify against EIRP after port.
+  mac80211 AQL (airtime). TX power is not a concern on this board: with
+  the regulatory cap lifted, output tracks stock within about 1 dB.
 - Licensing: Wive-NG-HQ tree is closed ("commercial access"); GPL-covered
   components in it carry the usual source-availability obligations on the
   vendor — none of which this port depends on. Wive-NG userspace must not
@@ -69,6 +69,45 @@ MACs: all four unique per-unit factory MACs live in `Factory` —
   supported upstream).
 
 License: GPL-2.0 — the same license OpenWRT itself uses.
+
+## Installation (from stock firmware, no TFTP needed)
+
+The stock updater accepts any uImage whose header covers the whole file, so
+the unmodified OpenWRT initramfs image flashes straight from the vendor web
+UI (verified on 10.8.18):
+
+1. Stock web UI (`http://192.168.1.1`, `Admin`/`Admin`) → *Administration →
+   System Management → Firmware update from file* → choose
+   `openwrt-ramips-mt7621-synertau_wicat-ax-alfin-initramfs-kernel.bin` →
+   *Update* (answer the filename warning with `yes`). The device reboots
+   into OpenWRT running from RAM (`192.168.1.1`, root, no password).
+2. OpenWRT LuCI → *System → Backup / Flash Firmware* → upload
+   `openwrt-ramips-mt7621-synertau_wicat-ax-alfin-squashfs-sysupgrade.bin` →
+   *Continue*. The device now runs OpenWRT from flash.
+
+The vendor `RW-FS`/`PS-FS` partitions stay untouched, so stock can be
+restored at any time: LuCI → *Flash image* → stock `.bin`, with *Keep
+settings* off and *Force upgrade* on (the vendor image carries no OpenWRT
+metadata).
+
+Two steps are needed because stock's `fwupdate` rejects the squashfs
+`sysupgrade` image as-is: it demands a data CRC over the whole file, while
+the OpenWRT kernel needs the header size to equal the kernel length in
+order to locate the rootfs.
+
+Over stock SSH the `sysupgrade` image can be written in one step,
+bypassing `fwupdate`:
+
+```
+scp -O openwrt-ramips-mt7621-synertau_wicat-ax-alfin-squashfs-sysupgrade.bin \
+    Admin@192.168.1.1:/tmp/openwrt.bin
+ssh Admin@192.168.1.1 mtd_write -r write /tmp/openwrt.bin Kernel_RootFS
+```
+
+(Stock's SSH needs the legacy SCP protocol, hence `-O`.) Reboot once more
+after that first boot before changing settings: the raw write covers only
+the image's blocks, so OpenWRT starts on a temporary overlay while it
+formats the writable partition.
 
 ## Recovery path
 
@@ -89,9 +128,17 @@ push firmware bin. Verified recoverable: both stock dumps + the official
       `POWER` hardwired) mapped and verified on-device
 - [x] U-Boot menu-2 TFTP flash and OpenWRT `sysupgrade` (`sysupgrade -T`
       compat 1.1 + `sysupgrade -n`) verified end-to-end
+- [x] TFTP-less install verified: stock web UI → `initramfs-kernel.bin` →
+      LuCI `sysupgrade`; one-step over stock SSH (`mtd_write`); and back to
+      stock through LuCI
+- [x] A/B against stock 10.8.18 (wired NAT, 2.4/5 GHz throughput, TX power
+      per regulatory domain): TX power equal to stock once the regulatory
+      cap is lifted; PPE hardware flow offloading ahead of stock's HW NAT.
+      With `country RU` the driver applies 20 dBm in 5150–5350 MHz and
+      23 dBm in 5650–5850 MHz (wireless-regdb 2026.09.03)
 - [x] Both Wi-Fi bands (2.4 GHz + 5 GHz HE80) verified with lab client
-      (symmetric RSSI, 0 TX retries/failures, no 10 dB TX shortfall) and
-      gigabit WAN DHCP + DNS + NAT verified end-to-end
+      (symmetric RSSI, 0 TX retries/failures) and gigabit WAN DHCP + DNS +
+      NAT verified end-to-end
 - [ ] Upstream PR (single commit, hardware spec + install + MAC layout
       in commit message per openwrt review rules)
 
