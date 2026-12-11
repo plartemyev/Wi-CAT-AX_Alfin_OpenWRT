@@ -13,7 +13,6 @@
 	aliases {
 		led-boot = &led_status;
 		led-failsafe = &led_wan_amber;
-		led-running = &led_status;
 		led-upgrade = &led_status;
 		label-mac-device = &gmac1;
 	};
