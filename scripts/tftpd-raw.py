@@ -49,7 +49,7 @@ def frame(dst_mac, src_ip, dst_ip, udp, sport=69):
 def send_tftp(dst_mac, dst_ip, dport, payload):
     if isinstance(dst_ip, str):
         dst_ip = socket.inet_aton(dst_ip)
-    udp = struct.pack("!HHHH", 69, dport, 4 + len(payload), 0) + payload
+    udp = struct.pack("!HHHH", 69, dport, 8 + len(payload), 0) + payload
     pkt = frame(dst_mac, own_ip, dst_ip, udp)
     s.send(pkt)
 
@@ -57,31 +57,57 @@ def send_tftp(dst_mac, dst_ip, dport, payload):
 def parse(frame_data):
     if len(frame_data) < 42 or frame_data[12:14] != b"\x08\x00":
         return None
+    if frame_data[6:12] == own_mac:
+        return None
     ip = frame_data[14:]
     if (ip[0] >> 4) != 4 or ip[9] != 17:
         return None
+    if ip[16:20] != own_ip:
+        return None
     ihl = (ip[0] & 0xF) * 4
     udp = ip[ihl:]
+    if len(udp) < 8:
+        return None
     sport, dport, ulen = struct.unpack("!HHH", udp[:6])
-    if dport != 69:
+    if dport != 69 or ulen < 8:
         return None
     return frame_data[6:12], socket.inet_ntoa(ip[12:16]), sport, udp[8:ulen]
 
 
+def send_block(dst_mac, dst_ip, dport, file_data, blk_num):
+    offset = (blk_num - 1) * BLK
+    chunk = file_data[offset:offset + BLK]
+    payload = b"\x00\x03" + struct.pack("!H", blk_num & 0xFFFF) + chunk
+    send_tftp(dst_mac, dst_ip, dport, payload)
+    return len(chunk) < BLK
+
+
+def extract_oack_options(opts):
+    raw = [o for o in opts[1:] if o]
+    accepted = []
+    for i in range(0, len(raw) - 1, 2):
+        key = raw[i].lower()
+        if key == b"timeout":
+            accepted.extend([raw[i], raw[i + 1]])
+    return accepted
+
+
 file_data = None
 f_dst_mac = f_dst_ip = f_dport = None
-blk = 1
+last_blk = 0
+last_oack = None
+sent_final = False
 last_send = 0.0
-acked = 0
-rrq_seen = time.time()
+last_activity = 0.0
+s.settimeout(0.3)
 
 while True:
     try:
         f = s.recv(1600)
     except socket.timeout:
         f = None
-    s.settimeout(0.3)
     parsed = parse(f) if f else None
+    now = time.time()
     if parsed:
         dst_mac, src_ip, sport, payload = parsed
         if payload[0:2] == b"\x00\x01":  # RRQ
@@ -95,40 +121,44 @@ while True:
                 print("open failed:", e, flush=True)
                 continue
             f_dst_mac, f_dst_ip, f_dport = dst_mac, src_ip, sport
-            blk = 1
-            acked = 0
-            rrq_seen = time.time()
-            if opts and opts[0]:
-                options = opts[1:]  # skip mode ("octet"), keep name/value pairs
-                oack = b"\x00\x06" + b"\x00".join(o for o in options if o) + b"\x00"
-                send_tftp(f_dst_mac, f_dst_ip, f_dport, oack)
-                print("sent OACK", options, flush=True)
+            sent_final = False
+            last_activity = now
+            accepted = extract_oack_options(opts)
+            if accepted:
+                last_blk = 0
+                last_oack = b"\x00\x06" + b"\x00".join(accepted) + b"\x00"
+                send_tftp(f_dst_mac, f_dst_ip, f_dport, last_oack)
+                print("sent OACK", accepted, flush=True)
             else:
-                chunk = file_data[:BLK]
-                send_tftp(f_dst_mac, f_dst_ip, f_dport, b"\x00\x03" + struct.pack("!H", 1) + chunk)
+                last_blk = 1
+                last_oack = None
+                sent_final = send_block(f_dst_mac, f_dst_ip, f_dport, file_data, 1)
                 print("sent block 1", flush=True)
-            last_send = time.time()
-        elif payload[0:2] == b"\x00\x04" and file_data:  # ACK
+            last_send = now
+        elif payload[0:2] == b"\x00\x04" and file_data is not None:  # ACK
+            if src_ip != f_dst_ip or sport != f_dport:
+                continue
             ablk = struct.unpack("!H", payload[2:4])[0]
-            if ablk == 0:  # OACK acked → start data
-                blk = 1
-            elif ablk == blk - 1 or (ablk < blk and ablk > 0):
-                pass
-            if ablk == blk - 1:
-                chunk = file_data[(blk - 1) * BLK:(blk - 1) * BLK + BLK]
-                send_tftp(f_dst_mac, f_dst_ip, f_dport, b"\x00\x03" + struct.pack("!H", blk) + chunk)
-                blk += 1
-                last_send = time.time()
-                if blk % 500 == 0:
-                    print(f"block {blk}/{len(file_data) // BLK + 1}", flush=True)
-                if (blk - 1) * BLK >= len(file_data):
-                    print("TRANSFER COMPLETE", flush=True)
-    if file_data and time.time() - last_send > 2.5:
-        # retransmit current block on stall
-        chunk = file_data[(blk - 1) * BLK:(blk - 1) * BLK + BLK]
-        send_tftp(f_dst_mac, f_dst_ip, f_dport, b"\x00\x03" + struct.pack("!H", blk) + chunk)
-        last_send = time.time()
-        print("retransmit", blk, flush=True)
-    if file_data and time.time() - rrq_seen > 60:
+            if ablk == (last_blk & 0xFFFF):
+                last_activity = now
+                if sent_final:
+                    print(f"TRANSFER COMPLETE ({len(file_data)} bytes, {last_blk} blocks)", flush=True)
+                    file_data = None
+                    continue
+                last_blk += 1
+                sent_final = send_block(f_dst_mac, f_dst_ip, f_dport, file_data, last_blk)
+                last_send = now
+                if last_blk % 500 == 0:
+                    total = len(file_data) // BLK + 1
+                    print(f"block {last_blk}/{total}", flush=True)
+    if file_data is not None and now - last_send > 1.5:
+        if last_blk == 0 and last_oack is not None:
+            send_tftp(f_dst_mac, f_dst_ip, f_dport, last_oack)
+            print("retransmit OACK", flush=True)
+        else:
+            send_block(f_dst_mac, f_dst_ip, f_dport, file_data, last_blk)
+            print(f"retransmit block {last_blk}", flush=True)
+        last_send = now
+    if file_data is not None and now - last_activity > 60:
         file_data = None
-        print("session timeout, resetting", flush=True)
+        print("session idle timeout, resetting", flush=True)

@@ -1,10 +1,10 @@
 diff --git a/target/linux/ramips/image/mt7621.mk b/target/linux/ramips/image/mt7621.mk
-index a65f7f599..ae3223d2e 100644
+index a65f7f599..5ed29aeb3 100644
 --- a/target/linux/ramips/image/mt7621.mk
 +++ b/target/linux/ramips/image/mt7621.mk
-@@ -2903,6 +2903,16 @@ define Device/snr_snr-cpe-me2-sfp
+@@ -2916,6 +2916,16 @@ define Device/storylink_sap-g3200u3
  endef
- TARGET_DEVICES += snr_snr-cpe-me2-sfp
+ TARGET_DEVICES += storylink_sap-g3200u3
  
 +define Device/synertau_wicat-ax-alfin
 +  $(Device/dsa-migration)
@@ -16,6 +16,6 @@ index a65f7f599..ae3223d2e 100644
 +endef
 +TARGET_DEVICES += synertau_wicat-ax-alfin
 +
- define Device/storylink_sap-g3200u3
+ define Device/telco-electronics_x1
    $(Device/dsa-migration)
-   $(Device/uimage-lzma-loader)
+   IMAGE_SIZE := 16064k

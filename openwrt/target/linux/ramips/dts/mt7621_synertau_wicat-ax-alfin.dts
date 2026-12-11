@@ -11,10 +11,10 @@
 	model = "Synertau Wi-CAT-AX Alfin";
 
 	aliases {
-		led-boot = &led_vpn;
-		led-failsafe = &led_vpn;
-		led-running = &led_vpn;
-		led-upgrade = &led_vpn;
+		led-boot = &led_status;
+		led-failsafe = &led_wan_amber;
+		led-running = &led_status;
+		led-upgrade = &led_status;
 		label-mac-device = &gmac1;
 	};
 
@@ -26,14 +26,25 @@
 		compatible = "gpio-leds";
 
 		/*
-		 * The ((i)) panel LED: vendor kernel reports it as the
-		 * PPP/VPN LED wired to GPIO 14. L1/L2/L3 and the W LED
-		 * (dual color) are driven by the switch hardware.
+		 * Panel MESH LED; POWER is hardwired, L1-L3 are driven by the
+		 * MT7530 switch hardware, and WIFI by mt76-phy0.
 		 */
-		led_vpn: led-vpn {
-			gpios = <&gpio 14 GPIO_ACTIVE_HIGH>;
+		led_status: led-0 {
 			color = <LED_COLOR_ID_GREEN>;
-			function = LED_FUNCTION_WAN_ONLINE;
+			function = LED_FUNCTION_STATUS;
+			gpios = <&gpio 13 GPIO_ACTIVE_LOW>;
+		};
+
+		led_wan_amber: led-1 {
+			color = <LED_COLOR_ID_AMBER>;
+			function = LED_FUNCTION_WAN;
+			gpios = <&gpio 14 GPIO_ACTIVE_LOW>;
+		};
+
+		led-2 {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_WAN;
+			gpios = <&gpio 15 GPIO_ACTIVE_LOW>;
 		};
 	};
 
@@ -100,6 +111,14 @@
 					macaddr_factory_8004: macaddr@8004 {
 						reg = <0x8004 0x6>;
 					};
+
+					macaddr_factory_e000: macaddr@e000 {
+						reg = <0xe000 0x6>;
+					};
+
+					macaddr_factory_e006: macaddr@e006 {
+						reg = <0xe006 0x6>;
+					};
 				};
 			};
 
@@ -133,8 +152,8 @@
 };
 
 /*
- * DBDC MT7905DN: pcie0 HIF (14c3,7916), pcie1 (14c3,7915).
- * Factory holds the 2 KiB EEPROM only, no precal region.
+ * DBDC MT7905DAN + MT7975DN: pcie0 HIF (14c3,7916), pcie1 (14c3,7915).
+ * Factory holds the 0xe00-byte EEPROM only, no precal region.
  */
 &pcie1 {
 	wifi@0,0 {
@@ -163,45 +182,47 @@
 };
 
 &gmac0 {
-	nvmem-cells = <&macaddr_factory_4>;
+	nvmem-cells = <&macaddr_factory_e000>;
 	nvmem-cell-names = "mac-address";
 };
 
 &gmac1 {
 	status = "okay";
 	label = "wan";
-	phy-handle = <&ethphy4>;
+	phy-handle = <&ethphy0>;
 
-	nvmem-cells = <&macaddr_factory_8004>;
+	nvmem-cells = <&macaddr_factory_e006>;
 	nvmem-cell-names = "mac-address";
 };
 
-&ethphy4 {
+&ethphy0 {
 	/delete-property/ interrupts;
 };
 
 &switch0 {
 	ports {
-		port@0 {
-			status = "okay";
-			label = "lan1";
-		};
-
 		port@1 {
 			status = "okay";
-			label = "lan2";
+			label = "lan3";
 		};
 
 		port@2 {
 			status = "okay";
-			label = "lan3";
+			label = "lan2";
+		};
+
+		/* port@3 is not used */
+
+		port@4 {
+			status = "okay";
+			label = "lan1";
 		};
 	};
 };
 
 &state_default {
 	gpio {
-		groups = "i2c", "jtag", "uart2", "uart3", "wdt";
+		groups = "jtag", "wdt";
 		function = "gpio";
 	};
 };

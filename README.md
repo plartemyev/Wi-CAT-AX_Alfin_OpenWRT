@@ -11,10 +11,10 @@ Wi-CAT-AX "Alfin" (Wi-Fi 6 AX1800 router, Russian "WIREless CAT" brand).
 | RAM    | 256 MiB DDR3 (QChip QN3B128M16H) |
 | Flash  | 16 MiB SPI NOR, EON EN25QH128A |
 | Radio  | MT7905DAN + MT7975DN DBDC 2T2R (PCIe IDs 14c3:7916 + 14c3:7915, Neptune/MT7915 family) |
-| Ethernet | 1× WAN + 3× LAN GbE (MT7621 GSW / MT7530, DSA) |
+| Ethernet | 1× WAN + 3× LAN GbE (MT7621 GSW / MT7530, DSA: `wan`=port0/ethphy0, `lan3`=port1, `lan2`=port2, port3 unused, `lan1`=port4) |
 | UART   | ttyS0 @ **57600** 8n1 |
 | Buttons| RESET = GPIO18, SMART = GPIO16 (active-low) |
-| LEDs   | L1–L3 and dual-color W = MT7530 hardware LEDs; GPIO14 carries the stock firmware's PPP/VPN LED signal (panel wiring unconfirmed) |
+| LEDs   | POWER = hardwired; MESH (`green:status`) = GPIO13 active-low; W amber (`amber:wan`) = GPIO14 active-low; W green (`green:wan`) = GPIO15 active-low; WIFI = `mt76-phy0` (active-high); L1–L3 = MT7530 hardware LEDs |
 | Stock  | Wive-NG-HQ 9.10.10 → OTA-upgraded to **10.8.18.RU.24112026** |
 
 Flash layout (fixed-partitions, vendor names preserved):
@@ -22,28 +22,31 @@ Flash layout (fixed-partitions, vendor names preserved):
 ```
 0x000000-0x030000 Bootloader (U-Boot 1.1.3, TFTP recovery, env inside)
 0x030000-0x040000 Config    (vendor nvram, kept for stock restore)
-0x040000-0x050000 Factory   (MT7915 EEPROM @0x0 size 0xe00, MACs @0x4 and @0x8004; no precal)
+0x040000-0x050000 Factory   (MT7915 EEPROM @0x0 size 0xe00; MACs @0x4 2.4G, @0x8004 5G, @0xe000 LAN, @0xe006 WAN/label; no precal)
 0x050000-0xF80000 firmware  (openwrt: legacy uImage kernel + squashfs, 15552 KiB)
 0xF80000-0xFC0000 RW-FS     (vendor, preserved read-only)
 0xFC0000-0x1000000 PS-FS    (vendor, preserved read-only)
 ```
 
-MACs: vendor assigns WAN/LAN MACs via nvram (not in flash); port uses
-Factory@0x4 (2.4 G + gmac0) and Factory@0x8004 (5 G + gmac1) as per-unit
-MACs instead.
+MACs: all four unique per-unit factory MACs live in `Factory` —
+`@0x4` (2.4 GHz), `@0x8004` (5 GHz), `@0xe000` (`gmac0` / LAN), and
+`@0xe006` (`gmac1` / WAN, matching the chassis sticker label).
 
 ## Directory layout
 
 - `backups/` — full flash dumps: `mtd0..7.bin` (9.10.10, md5-verified),
   `fw-10.8.18/` (current), `wicat-ax-alfin-up1-latest.bin` (stock restore
   image for U-Boot TFTP recovery, 11.1 MB legacy uImage).
+- `openwrt/` — tracked OpenWRT port files (`dts` + patches for
+  `mt7621.mk`, `01_leds`, `02_network`), synced with `tmp/openwrt/`.
 - `tmp/openwrt/` — openwrt master checkout with the port:
   - `target/linux/ramips/dts/mt7621_synertau_wicat-ax-alfin.dts`
   - `target/linux/ramips/image/mt7621.mk` (`synertau_wicat-ax-alfin`,
     `$(Device/uimage-lzma-loader)` — vendor U-Boot boots legacy uImage
-    only, load 0x81001000)
+    only, load 0x80001000)
+  - `target/linux/ramips/mt7621/base-files/etc/board.d/01_leds`
   - `target/linux/ramips/mt7621/base-files/etc/board.d/02_network`
-  - build config: ramips/mt7621, our device, LuCI to be re-added
+  - build config: upstream default ramips/mt7621 profile for this device
 - `tmp/rootfs/` — unpacked 9.10.10 rootfs; `tmp/fw-latest/rootfs/` — 10.8.18
 - `tmp/kern-9.10.10.bin`, `tmp/fw-latest/payload.bin` — both stock kernels
 
@@ -77,15 +80,18 @@ push firmware bin. Verified recoverable: both stock dumps + the official
 ## Status
 
 - [x] Recon, backups (two baselines: 9.10.10 and 10.8.18), OTA upgrade
-- [x] DTS + image recipe + board.d written
-- [x] Buttons mapped; switch-driven LEDs identified, GPIO LED wiring
-      partially confirmed
-- [x] First OpenWRT build; flashed via U-Boot menu-2 TFTP; **OpenWRT
-      boots and runs** (both WiFi bands verified up with WPA2)
-- [x] Ethernet port map measured on-device (LAN1 = port0/PHY0,
-      W = port4); corrected DTS built
-- [ ] Flash corrected image (TFTP cycle proven, repeatable)
-- [ ] Calibrate buttons/LEDs/TX power on the corrected image
+- [x] DTS + image recipe + `01_leds` + `02_network` written and verified
+- [x] All 4 Ethernet jacks mapped empirically (`L1`=port4, `L2`=port2,
+      `L3`=port1, port3 unused, `W`=port0/`ethphy0`)
+- [x] All 4 Factory MACs mapped (`0x4`, `0x8004`, `0xe000`, `0xe006`)
+- [x] Buttons (`SMART`=GPIO16, `RESET`=GPIO18) and LEDs (`MESH`=GPIO13,
+      `W` amber=GPIO14, `W` green=GPIO15, `WIFI`=`mt76-phy0`, `L1–L3` HW,
+      `POWER` hardwired) mapped and verified on-device
+- [x] U-Boot menu-2 TFTP flash and OpenWRT `sysupgrade` (`sysupgrade -T`
+      compat 1.1 + `sysupgrade -n`) verified end-to-end
+- [x] Both Wi-Fi bands (2.4 GHz + 5 GHz HE80) verified with lab client
+      (symmetric RSSI, 0 TX retries/failures, no 10 dB TX shortfall) and
+      gigabit WAN DHCP + DNS + NAT verified end-to-end
 - [ ] Upstream PR (single commit, hardware spec + install + MAC layout
       in commit message per openwrt review rules)
 
