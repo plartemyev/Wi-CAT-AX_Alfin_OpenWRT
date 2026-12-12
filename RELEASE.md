@@ -80,8 +80,8 @@ The image contains no Wive-NG-HQ code and no proprietary Wive-NG-HQ image; it us
 `LICENSE`.
 
 The test image was built from the local staging tree; the device support
-commit is staged as `f4e530cbc` (not yet upstream). The final upstream
-commit may differ; rebuild after review changes.
+commit is on upstream PR #27453 (not yet merged). The final upstream commit
+may differ; rebuild after review changes.
 
 ## CI / release size
 

@@ -277,8 +277,8 @@ the license. The proprietary stock firmware is **not** included. See
       not distributed; backup/update paths documented)
 - [x] GitHub pre-release `snapshot-20261213` published (unofficial; OpenWrt
       images only; proprietary stock image not included)
-- [ ] Upstream PR (single commit, hardware spec + install + MAC layout
-      in commit message per openwrt review rules)
+- [x] Upstream PR opened: https://github.com/openwrt/openwrt/pull/27453
+- [ ] Publish the draft ToH/device page (wiki login required; draft/photos staged)
 
 Working notes (gitignored `notes/`): full research, plan and
 environment how-to. Flash dumps and vendor binaries live only in the
