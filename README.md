@@ -119,6 +119,11 @@ License: GPL-2.0 — the same license OpenWRT itself uses.
 
 ## Installation (from stock firmware, no TFTP needed)
 
+The initramfs image in step 1 runs from RAM and does **not** write flash;
+you can return to stock by power-cycling. The sysupgrade in step 2 writes
+flash; only do that after saving a stock backup/revert plan (see
+*Stock firmware and revertibility*).
+
 The stock updater accepts any uImage whose header covers the whole file, so
 the unmodified OpenWRT initramfs image flashes straight from the vendor web
 UI (verified on 10.8.18):
@@ -127,15 +132,17 @@ UI (verified on 10.8.18):
    System Management → Firmware update from file* → choose
    `openwrt-ramips-mt7621-synertau_wicat-ax-alfin-initramfs-kernel.bin` →
    *Update* (answer the filename warning with `yes`). The device reboots
-   into OpenWRT running from RAM (`192.168.1.1`, root, no password).
+   into OpenWRT running from RAM (`192.168.1.1`, root, no password). This
+   step does not touch the flash.
 2. OpenWRT LuCI → *System → Backup / Flash Firmware* → upload
    `openwrt-ramips-mt7621-synertau_wicat-ax-alfin-squashfs-sysupgrade.bin` →
-   *Continue*. The device now runs OpenWRT from flash.
+   *Continue*. The device now runs OpenWRT from flash. Back up stock first.
 
 The vendor `RW-FS`/`PS-FS` partitions stay untouched, so stock can be
-restored at any time: LuCI → *Flash image* → stock `.bin`, with *Keep
-settings* off and *Force upgrade* on (the vendor image carries no OpenWRT
-metadata).
+restored at any time **provided you have your own stock image/backup**:
+LuCI → *Flash image* → stock `.bin`, with *Keep settings* off and *Force
+upgrade* on (the vendor image carries no OpenWRT metadata). The vendor image
+is not distributed here.
 
 Two steps are needed because stock's `fwupdate` rejects the squashfs
 `sysupgrade` image as-is: it demands a data CRC over the whole file, while
@@ -156,14 +163,46 @@ after that first boot before changing settings: the raw write covers only
 the image's blocks, so OpenWRT starts on a temporary overlay while it
 formats the writable partition.
 
+## Stock firmware and revertibility
+
+The stock Wive-NG-HQ image is **proprietary**. It is not redistributed with
+this project and is not part of any release. There is no public stock
+firmware repository/download; the only known official sources are the
+vendor update service reached from a running stock device (stock Web UI
+update check / `fwupdate -c check`/`-c install`) and vendor support. A GPL
+source request to the vendor covers its GPL components, not the whole
+proprietary image.
+
+Before a permanent OpenWrt install:
+
+1. **Back up the stock flash.** Over stock SSH (`Admin`/`Admin`, legacy SCP):
+   ```
+   for i in 0 1 2 3 4 5 6; do
+     ssh Admin@192.168.1.1 "dd if=/dev/mtd$i of=/tmp/mtd$i.bin"
+     scp -O Admin@192.168.1.1:/tmp/mtd$i.bin backups/stock-$(date +%F)/
+   done
+   ```
+   The flash is a **plug-in SOIC-8 mezzanine** (U450/U8); a SOIC-8 clip dump
+   is the most complete backup. Keep the dump off-device.
+2. If possible, capture the vendor restore image through the stock update
+   check or request it from vendor support; keep it locally and do not
+   publish it.
+3. The OpenWrt release assets contain only OpenWrt images. Without a stock
+   image/backup you can still recover OpenWrt with the bootloader, but
+   reverting to stock may require vendor support or re-flashing the SPI
+   mezzanine.
+
+The author's local `backups/` (9.10.10, 10.8.18 and the official restore
+image) are not published.
+
 ## Recovery path
 
 Two recovery paths are verified on this unit.
 
 Hold RESET while powering on (no serial needed): U-Boot prints
 `RESET button pressed!` and enters Rescue Mode at `192.168.1.1`. From a
-host at `192.168.1.131/24`, push the stock restore image with a TFTP
-client:
+host at `192.168.1.131/24`, push **your own** stock restore image with a
+TFTP client (the vendor image is not distributed here):
 
 ```
 tftp 192.168.1.1
@@ -179,14 +218,29 @@ The U-Boot menu option 2 path over the 57600 serial console is also
 verified:
 
 1. Connect the host to LAN1 and configure it as `192.168.1.131/24`; serve
-   the stock `wicat-ax-alfin-up1-latest.bin` (or an OpenWrt image) by TFTP.
+   your own stock image (or an OpenWrt image) by TFTP.
 2. Connect the 3.3 V UART adapter (57600 8n1) and power on.
 3. At the U-Boot menu press `2`; answer `Y`, accept device IP
    `192.168.1.1` and server IP `192.168.1.131`, and enter the filename.
 4. Wait for the transfer and burn; the board reboots.
 
-Both stock dumps and the official 10.8.18 image are kept locally as
-rescue images.
+The author's local stock dumps and official 10.8.18 restore image are not
+distributed. The release assets can recover OpenWrt with the OpenWrt image;
+reverting to stock requires your own vendor image/backup.
+
+## Unofficial snapshot releases
+
+Prebuilt images are prepared for GitHub pre-releases while the upstream PR
+is under review. When published, they will be at:
+
+https://github.com/plartemyev/Wi-CAT-AX_Alfin_OpenWRT/releases
+
+They are unofficial snapshot builds, with no warranty. The assets include
+the initramfs image (RAM-only; try this first), the sysupgrade image (writes
+flash), the manifest, SHA-256 sums, `config.fragment`, the port patches and
+the license. The proprietary stock firmware is **not** included. See
+`RELEASE.md` for the release notes, source/build details and the exact
+`gh release create` command.
 
 ## Status
 
@@ -219,6 +273,9 @@ rescue images.
       still reports pre-existing warnings from the shared MT7621 dtsi)
 - [x] ToH/device-page data and cleaned photos staged in local
       `notes/device-page/` (wiki page to publish after merge)
+- [x] Stock-firmware/revertibility guidance added (vendor image proprietary,
+      not distributed; backup/update paths documented)
+- [ ] Publish GitHub pre-release snapshot (`RELEASE.md` prepared; local image)
 - [ ] Upstream PR (single commit, hardware spec + install + MAC layout
       in commit message per openwrt review rules)
 
