@@ -230,10 +230,10 @@ reverting to stock requires your own vendor image/backup.
 
 ## Unofficial snapshot releases
 
-Prebuilt images are prepared for GitHub pre-releases while the upstream PR
-is under review. When published, they will be at:
+Prebuilt images are published as GitHub pre-releases while the upstream PR
+is under review:
 
-https://github.com/plartemyev/Wi-CAT-AX_Alfin_OpenWRT/releases
+https://github.com/plartemyev/Wi-CAT-AX_Alfin_OpenWRT/releases/tag/snapshot-20261213
 
 They are unofficial snapshot builds, with no warranty. The assets include
 the initramfs image (RAM-only; try this first), the sysupgrade image (writes
@@ -275,7 +275,8 @@ the license. The proprietary stock firmware is **not** included. See
       `notes/device-page/` (wiki page to publish after merge)
 - [x] Stock-firmware/revertibility guidance added (vendor image proprietary,
       not distributed; backup/update paths documented)
-- [ ] Publish GitHub pre-release snapshot (`RELEASE.md` prepared; local image)
+- [x] GitHub pre-release `snapshot-20261213` published (unofficial; OpenWrt
+      images only; proprietary stock image not included)
 - [ ] Upstream PR (single commit, hardware spec + install + MAC layout
       in commit message per openwrt review rules)
 
