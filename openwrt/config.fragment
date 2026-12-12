@@ -1,0 +1,10 @@
+# Base: openwrt/openwrt commit 4ed7f5477eb0cd01b554fbcf7d56920c9b58771f
+# Usage: cp openwrt/config.fragment tmp/openwrt/.config
+#        cd tmp/openwrt && make defconfig
+CONFIG_TARGET_ramips=y
+CONFIG_TARGET_ramips_mt7621=y
+CONFIG_TARGET_ramips_mt7621_DEVICE_synertau_wicat-ax-alfin=y
+CONFIG_TARGET_ROOTFS_SQUASHFS=y
+CONFIG_TARGET_ROOTFS_INITRAMFS=y
+CONFIG_TARGET_INITRAMFS_COMPRESSION_LZMA=y
+CONFIG_PACKAGE_luci=y

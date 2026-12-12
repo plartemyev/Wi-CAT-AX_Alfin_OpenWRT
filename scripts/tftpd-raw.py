@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Raw-socket TFTP server (L2) for the Alfin U-Boot flasher.
 
 Serves files over enp2s0u2 bypassing the kernel/firewall stack.

@@ -1,0 +1,55 @@
+diff --git a/Documentation/devicetree/bindings/mips/ralink.yaml b/Documentation/devicetree/bindings/mips/ralink.yaml
+--- a/Documentation/devicetree/bindings/mips/ralink.yaml
++++ b/Documentation/devicetree/bindings/mips/ralink.yaml
+@@ -80,6 +80,7 @@
+           - enum:
+               - gnubee,gb-pc1
+               - gnubee,gb-pc2
++              - synertau,wicat-ax-alfin
+               - tplink,hc220-g5-v1
+           - const: mediatek,mt7621-soc
+ 
+diff --git a/Documentation/devicetree/bindings/vendor-prefixes.yaml b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+--- a/Documentation/devicetree/bindings/vendor-prefixes.yaml
++++ b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+@@ -1593,6 +1593,8 @@
+   "^synaptics,.*":
+     description: Synaptics Inc.
+     deprecated: true
++  "^synertau,.*":
++    description: Synertau LLC
+   "^synology,.*":
+     description: Synology, Inc.
+   "^synopsys,.*":
+diff --git a/Documentation/devicetree/bindings/net/wireless/mediatek,mt76.yaml b/Documentation/devicetree/bindings/net/wireless/mediatek,mt76.yaml
+--- a/Documentation/devicetree/bindings/net/wireless/mediatek,mt76.yaml
++++ b/Documentation/devicetree/bindings/net/wireless/mediatek,mt76.yaml
+@@ -215,6 +215,28 @@
+                     description:
+                       Half-dBm power delta for different numbers of antennas
+ 
++  "#address-cells":
++    const: 1
++
++  "#size-cells":
++    const: 0
++
++patternProperties:
++  "^band@[0-9]+$":
++    type: object
++    additionalProperties: false
++    properties:
++      reg:
++        maxItems: 1
++      nvmem-cells:
++        items:
++          - description: NVMEM cell with the band MAC address
++      nvmem-cell-names:
++        items:
++          - const: mac-address
++    required:
++      - reg
++
+ required:
+   - compatible
+   - reg

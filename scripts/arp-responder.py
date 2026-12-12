@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Minimal userspace ARP responder for the Alfin TFTP link.
 
 Answers ARP "who-has 192.168.1.131" (and .2) requests arriving on

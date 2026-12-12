@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """U-Boot serial autopilot v2 for the Wi-CAT-AX Alfin.
 
 Waits for the FULL boot menu (last line "9: Load U-Boot ..."), then

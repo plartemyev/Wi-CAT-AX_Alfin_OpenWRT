@@ -9,13 +9,19 @@ Wi-CAT-AX "Alfin" (Wi-Fi 6 AX1800 router, Russian "WIREless CAT" brand).
 |--------|--------|
 | SoC    | MediaTek MT7621AT, 4× MIPS1004Kc threads @ 880 MHz |
 | RAM    | 256 MiB DDR3 (QChip QN3B128M16H) |
-| Flash  | 16 MiB SPI NOR, EON EN25QH128A |
+| Flash  | 16 MiB SPI NOR, cFeon/EON EN25QH128A (marked `QH128A-104HIP`, JEDEC `1c 7018`) |
 | Radio  | MT7905DAN + MT7975DN DBDC 2T2R (PCIe IDs 14c3:7916 + 14c3:7915, Neptune/MT7915 family) |
-| Ethernet | 1× WAN + 3× LAN GbE (MT7621 GSW / MT7530, DSA: `wan`=port0/ethphy0, `lan3`=port1, `lan2`=port2, port3 unused, `lan1`=port4) |
+| Ethernet | 1× WAN + 3× LAN GbE (MT7621 GSW / MT7530; WAN = `gmac1` via MT7530 PHY0, LAN3/LAN2/LAN1 = switch ports 1/2/4, port 3 unused) |
 | UART   | ttyS0 @ **57600** 8n1 |
 | Buttons| RESET = GPIO18, SMART = GPIO16 (active-low) |
-| LEDs   | POWER = hardwired; MESH (`green:status`) = GPIO13 active-low (blinks during boot/upgrade only, off when running); W amber (`amber:wan`) = GPIO14 active-low; W green (`green:wan`) = GPIO15 active-low; WIFI = `mt76-phy0` (active-high); L1–L3 = MT7530 hardware LEDs |
+| LEDs   | POWER = hardwired; MESH (`green:status`) = GPIO13 active-low (blinks during boot/upgrade only, off when running); W amber (`amber:wan`) = GPIO14 active-low; W green (`green:wan`) = GPIO15 active-low; WIFI = `mt76-phy0` (active-high, `netdev` activity trigger on `br-lan` so both radios blink it); L1–L3 = MT7530 hardware LEDs |
+| Power  | 12 V / 1 A DC barrel, center-positive (core +, jacket −) |
 | Stock  | Wive-NG-HQ 9.10.10 → OTA-upgraded to **10.8.18.RU.24112026** |
+
+The single WIFI LED is driven by `mt76-phy0` with a `netdev` trigger on
+`br-lan`, so activity from both radios blinks it. `br-lan` also carries the
+wired LAN ports, so wired traffic blinks it too; this avoids a custom
+per-radio trigger on the one physical LED.
 
 Flash layout (fixed-partitions, vendor names preserved):
 
@@ -37,8 +43,10 @@ MACs: all four unique per-unit factory MACs live in `Factory` —
 - `backups/` — full flash dumps: `mtd0..7.bin` (9.10.10, md5-verified),
   `fw-10.8.18/` (current), `wicat-ax-alfin-up1-latest.bin` (stock restore
   image for U-Boot TFTP recovery, 11.1 MB legacy uImage).
-- `openwrt/` — tracked OpenWRT port files (`dts` + patches for
-  `mt7621.mk`, `01_leds`, `02_network`), synced with `tmp/openwrt/`.
+- `openwrt/` — tracked OpenWRT port files (`dts`, `config.fragment`, and
+  patches for `mt7621.mk`, `01_leds`, `02_network`, plus the dt-bindings
+  schema additions), synced with `tmp/openwrt/`.
+- `scripts/` — `dtbs-check.sh` plus the lab helpers used during bring-up.
 - `tmp/openwrt/` — openwrt master checkout with the port:
   - `target/linux/ramips/dts/mt7621_synertau_wicat-ax-alfin.dts`
   - `target/linux/ramips/image/mt7621.mk` (`synertau_wicat-ax-alfin`,
@@ -46,9 +54,48 @@ MACs: all four unique per-unit factory MACs live in `Factory` —
     only, load 0x80001000)
   - `target/linux/ramips/mt7621/base-files/etc/board.d/01_leds`
   - `target/linux/ramips/mt7621/base-files/etc/board.d/02_network`
-  - build config: upstream default ramips/mt7621 profile for this device
+  - `target/linux/generic/pending-6.18/980-dt-bindings-add-synertau.patch`
+  - build config: `openwrt/config.fragment` (see *Building*)
 - `tmp/rootfs/` — unpacked 9.10.10 rootfs; `tmp/fw-latest/rootfs/` — 10.8.18
 - `tmp/kern-9.10.10.bin`, `tmp/fw-latest/payload.bin` — both stock kernels
+
+## Building
+
+Base: openwrt/openwrt commit `4ed7f5477eb0cd01b554fbcf7d56920c9b58771f`
+(Linux 6.18.66).  The browser installation path needs LuCI and an initramfs
+image; `openwrt/config.fragment` records those non-default symbols.
+
+```
+cp openwrt/config.fragment tmp/openwrt/.config
+cd tmp/openwrt
+make defconfig
+make -j"$(nproc)" V=s
+```
+
+The images land in `tmp/openwrt/bin/targets/ramips/mt7621/`.
+
+## DTS validation
+
+The device tree is checked with dtschema's `dt-validate`.  The kernel
+bindings need the Synertau vendor prefix, the board compatible and the
+`band@N` nodes; all are in
+`openwrt/patches/0004-dt-bindings-add-Synertau.patch` (applied by the
+build as `target/linux/generic/pending-6.18/980-dt-bindings-add-synertau.patch`).
+The OpenWrt `openwrt,uimage` partition binding allows the standard `label`
+and `reg` properties via
+`openwrt/patches/0005-openwrt-uimage-allow-label-reg.patch`; the build tree
+already has the edited
+`target/linux/generic/files/Documentation/devicetree/bindings/mtd/partitions/openwrt,uimage.yaml`.
+
+```
+python3 -m venv tmp/dtschema-venv
+tmp/dtschema-venv/bin/pip install dtschema
+scripts/dtbs-check.sh
+```
+
+The script restricts validation to the device-relevant schemas.  A full
+`dtbs_check` still reports pre-existing warnings from the shared MT7621 dtsi
+(i2s, mmc, xhci, tphy, ethernet, PCIe bridge), not from this board.
 
 ## Stock firmware analysis (clean-room notes)
 
@@ -111,26 +158,55 @@ formats the writable partition.
 
 ## Recovery path
 
-U-Boot TFTP recovery (sibling Wi-CAT-GL PR #16364 procedure): hold RESET
-while powering on → device waits ~120 s as TFTP peer at 192.168.1.1 →
-push firmware bin. Verified recoverable: both stock dumps + the official
-10.8.18 image are on this machine.
+Two recovery paths are verified on this unit.
+
+Hold RESET while powering on (no serial needed): U-Boot prints
+`RESET button pressed!` and enters Rescue Mode at `192.168.1.1`. From a
+host at `192.168.1.131/24`, push the stock restore image with a TFTP
+client:
+
+```
+tftp 192.168.1.1
+binary
+put wicat-ax-alfin-up1-latest.bin firmware.bin
+```
+
+The bootloader verifies the uImage and writes it; the unit boots stock
+10.8.18. Verified end-to-end (TFTP blocks 21734-21748, `Verifying
+Checksum ... OK`, `Copy 11134750 bytes to Flash...`).
+
+The U-Boot menu option 2 path over the 57600 serial console is also
+verified:
+
+1. Connect the host to LAN1 and configure it as `192.168.1.131/24`; serve
+   the stock `wicat-ax-alfin-up1-latest.bin` (or an OpenWrt image) by TFTP.
+2. Connect the 3.3 V UART adapter (57600 8n1) and power on.
+3. At the U-Boot menu press `2`; answer `Y`, accept device IP
+   `192.168.1.1` and server IP `192.168.1.131`, and enter the filename.
+4. Wait for the transfer and burn; the board reboots.
+
+Both stock dumps and the official 10.8.18 image are kept locally as
+rescue images.
 
 ## Status
 
 - [x] Recon, backups (two baselines: 9.10.10 and 10.8.18), OTA upgrade
 - [x] DTS + image recipe + `01_leds` + `02_network` written and verified
 - [x] All 4 Ethernet jacks mapped empirically (`L1`=port4, `L2`=port2,
-      `L3`=port1, port3 unused, `W`=port0/`ethphy0`)
+      `L3`=port1, port3 unused, `W`=`gmac1` via MT7530 PHY0)
 - [x] All 4 Factory MACs mapped (`0x4`, `0x8004`, `0xe000`, `0xe006`)
 - [x] Buttons (`SMART`=GPIO16, `RESET`=GPIO18) and LEDs (`MESH`=GPIO13,
-      `W` amber=GPIO14, `W` green=GPIO15, `WIFI`=`mt76-phy0`, `L1–L3` HW,
-      `POWER` hardwired) mapped and verified on-device
-- [x] U-Boot menu-2 TFTP flash and OpenWRT `sysupgrade` (`sysupgrade -T`
-      compat 1.1 + `sysupgrade -n`) verified end-to-end
+      `W` amber=GPIO14, `W` green=GPIO15, `WIFI`=`mt76-phy0` netdev on
+      `br-lan` so both radios blink it, `L1–L3` HW, `POWER` hardwired)
+      mapped and verified on-device
+- [x] Hold-RESET Rescue Mode TFTP restore verified end-to-end (stock
+      10.8.18, no serial); U-Boot menu-2 TFTP and `sysupgrade`
+      (`sysupgrade -T` compat 1.1 + `sysupgrade -n`) also verified
 - [x] TFTP-less install verified: stock web UI → `initramfs-kernel.bin` →
       LuCI `sysupgrade`; one-step over stock SSH (`mtd_write`); and back to
       stock through LuCI
+- [x] Rebuilt image with the `openwrt,uimage` partition compatible flashed;
+      kernel/rootfs/rootfs_data split and jffs2 overlay verified
 - [x] A/B against stock 10.8.18 (wired NAT, 2.4/5 GHz throughput, TX power
       per regulatory domain): TX power equal to stock once the regulatory
       cap is lifted; PPE hardware flow offloading ahead of stock's HW NAT.
@@ -139,6 +215,10 @@ push firmware bin. Verified recoverable: both stock dumps + the official
 - [x] Both Wi-Fi bands (2.4 GHz + 5 GHz HE80) verified with lab client
       (symmetric RSSI, 0 TX retries/failures) and gigabit WAN DHCP + DNS +
       NAT verified end-to-end
+- [x] Device DTS checked with `scripts/dtbs-check.sh` (full `dtbs_check`
+      still reports pre-existing warnings from the shared MT7621 dtsi)
+- [x] ToH/device-page data and cleaned photos staged in local
+      `notes/device-page/` (wiki page to publish after merge)
 - [ ] Upstream PR (single commit, hardware spec + install + MAC layout
       in commit message per openwrt review rules)
 

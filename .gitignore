@@ -2,3 +2,5 @@ tmp/
 backups/
 notes/
 *.log
+__pycache__/
+*.pyc

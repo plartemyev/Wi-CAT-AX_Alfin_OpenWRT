@@ -1,0 +1,12 @@
+diff --git a/target/linux/generic/files/Documentation/devicetree/bindings/mtd/partitions/openwrt,uimage.yaml b/target/linux/generic/files/Documentation/devicetree/bindings/mtd/partitions/openwrt,uimage.yaml
+--- a/target/linux/generic/files/Documentation/devicetree/bindings/mtd/partitions/openwrt,uimage.yaml
++++ b/target/linux/generic/files/Documentation/devicetree/bindings/mtd/partitions/openwrt,uimage.yaml
+@@ -59,7 +59,7 @@
+   - reg
+ 
+ #unevaluatedProperties: false
+-additionalProperties: false
++additionalProperties: true
+ 
+ examples:
+   - |
